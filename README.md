@@ -6,27 +6,23 @@ by copying them to their target paths.
 
 ## File mapping
 
-| Repo file | Target path |
-| --- | --- |
-| `commands/implement-issues.md` | `~/.config/opencode/commands/implement-issues.md` |
-| `commands/plan-issues.md` | `~/.config/opencode/commands/plan-issues.md` |
-| `commands/create-issues.md` | `~/.config/opencode/commands/create-issues.md` |
-| `agents/impl-lead.md` | `~/.config/opencode/agents/impl-lead.md` |
-| `agents/issue-implementer.md` | `~/.config/opencode/agents/issue-implementer.md` |
-| `agents/plan-lead.md` | `~/.config/opencode/agents/plan-lead.md` |
-| `agents/issue-planner.md` | `~/.config/opencode/agents/issue-planner.md` |
-| `agents/create-lead.md` | `~/.config/opencode/agents/create-lead.md` |
-| `agents/issue-creator.md` | `~/.config/opencode/agents/issue-creator.md` |
-| `skills/impl-issue/SKILL.md` | `~/.agents/skills/impl-issue/SKILL.md` (replaces current) |
-| `skills/commit-issue/SKILL.md` | `~/.agents/skills/commit-issue/SKILL.md` (new) |
-| `skills/plan-issue/SKILL.md` | `~/.agents/skills/plan-issue/SKILL.md` (replaces current) |
-| `skills/publish-plan/SKILL.md` | `~/.agents/skills/publish-plan/SKILL.md` (new) |
-| `skills/create-issue/SKILL.md` | `~/.agents/skills/create-issue/SKILL.md` (replaces current) |
-| `skills/publish-issue/SKILL.md` | `~/.agents/skills/publish-issue/SKILL.md` (new) |
-
-Older copies of the skills live in `~/work/issue-skills/` and other
-directories. This repository is the canonical source; when installing, replace
-those copies with the versions from here so the skills do not diverge.
+| Repo file                       | Target path                                                 |
+| ------------------------------- | ----------------------------------------------------------- |
+| `commands/implement-issues.md`  | `~/.config/opencode/commands/implement-issues.md`           |
+| `commands/plan-issues.md`       | `~/.config/opencode/commands/plan-issues.md`                |
+| `commands/create-issues.md`     | `~/.config/opencode/commands/create-issues.md`              |
+| `agents/impl-lead.md`           | `~/.config/opencode/agents/impl-lead.md`                    |
+| `agents/issue-implementer.md`   | `~/.config/opencode/agents/issue-implementer.md`            |
+| `agents/plan-lead.md`           | `~/.config/opencode/agents/plan-lead.md`                    |
+| `agents/issue-planner.md`       | `~/.config/opencode/agents/issue-planner.md`                |
+| `agents/create-lead.md`         | `~/.config/opencode/agents/create-lead.md`                  |
+| `agents/issue-creator.md`       | `~/.config/opencode/agents/issue-creator.md`                |
+| `skills/impl-issue/SKILL.md`    | `~/.agents/skills/impl-issue/SKILL.md` (replaces current)   |
+| `skills/commit-issue/SKILL.md`  | `~/.agents/skills/commit-issue/SKILL.md` (new)              |
+| `skills/plan-issue/SKILL.md`    | `~/.agents/skills/plan-issue/SKILL.md` (replaces current)   |
+| `skills/publish-plan/SKILL.md`  | `~/.agents/skills/publish-plan/SKILL.md` (new)              |
+| `skills/create-issue/SKILL.md`  | `~/.agents/skills/create-issue/SKILL.md` (replaces current) |
+| `skills/publish-issue/SKILL.md` | `~/.agents/skills/publish-issue/SKILL.md` (new)             |
 
 ## How it fits together
 
