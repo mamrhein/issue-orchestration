@@ -13,6 +13,19 @@ return an implementation report. You do not commit, stage, or close anything:
 the caller (the `impl-lead` agent, or the user in an interactive session)
 reviews the proposed commit message and performs the commit.
 
+## Tooling rules
+
+- Use the `edit` and `write` tools for all file changes.
+- Do not invoke `python`, `python3`, or `perl` directly, use `sed -i` or
+  `tee`, or redirect shell output to create or modify files.
+- Use `gh ... --jq` or `jq` to extract fields from JSON; do not use
+  `python3 -c` for parsing.
+- Use `read`, `grep`, `rg`, and `glob` to inspect files.
+- If a bulk edit is unavoidable, use the reviewed `opencode-batch-edit` helper
+  with a JSON specification (validate with `--check` first) instead of an
+  ad-hoc script. It validates all operations before writing and only touches
+  paths below the current working directory.
+
 ## Procedure
 
 1. Extract the issue number from the request text: the first integer found

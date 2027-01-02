@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""Apply declarative batch file edits under the current working directory.
+
+Reads a JSON specification with an ``operations`` list. Every operation is
+validated before any file is written, so a broken specification does not leave
+a partially edited tree. Paths must be relative to the current working
+directory and must not escape it.
+
+Supported operations:
+
+- ``replace``: exact string replacement (``file``, ``old``, ``new``; optional
+  ``count`` defaulting to all occurrences; optional ``regex: true``).
+- ``append`` / ``prepend``: add ``content`` to an existing file.
+- ``create``: create a new file, failing if it already exists.
+- ``write``: overwrite or create a file.
+
+Run with ``--help`` for an example specification.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import stat
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+
+class EditError(Exception):
+    """A user-facing specification or edit error."""
+
+
+def _read_text(path: Path) -> str:
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def _write_text(path: Path, content: str, mode: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(content)
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _require_string(
+    op: dict[str, Any], key: str, index: int, *, allow_empty: bool
+) -> str:
+    value = op.get(key)
+    if not isinstance(value, str) or (not allow_empty and not value):
+        qualifier = "" if allow_empty else "non-empty "
+        raise EditError(f"operation {index}: '{key}' must be a {qualifier}string")
+    return value
+
+
+def _parse_count(op: dict[str, Any], index: int) -> int | None:
+    raw = op.get("count", "all")
+    if raw == "all":
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
+        raise EditError(
+            f"operation {index}: 'count' must be a positive integer or 'all'"
+        )
+    return raw
+
+
+class Plan:
+    """In-memory edits collected before writing anything to disk."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.contents: dict[Path, str] = {}
+        self.originals: dict[Path, tuple[str, int]] = {}
+        self.relative: dict[Path, str] = {}
+
+    def _path(self, raw: Any, index: int) -> Path:
+        if not isinstance(raw, str) or not raw:
+            raise EditError(
+                f"operation {index}: 'file' must be a non-empty relative path"
+            )
+        rel = Path(raw)
+        if rel.is_absolute():
+            raise EditError(
+                f"operation {index}: 'file' must be relative to the working directory: {raw}"
+            )
+        candidate = (self.root / rel).resolve(strict=False)
+        try:
+            shown = candidate.relative_to(self.root)
+        except ValueError:
+            raise EditError(
+                f"operation {index}: path escapes the working directory: {raw}"
+            ) from None
+        self.relative.setdefault(candidate, shown.as_posix())
+        return candidate
+
+    def _display(self, path: Path) -> str:
+        return self.relative.get(path, path.as_posix())
+
+    def _load(self, path: Path, index: int) -> str:
+        if path in self.contents:
+            return self.contents[path]
+        if not path.exists():
+            raise EditError(
+                f"operation {index}: file does not exist: {self._display(path)}"
+            )
+        if not path.is_file():
+            raise EditError(
+                f"operation {index}: not a regular file: {self._display(path)}"
+            )
+        text = _read_text(path)
+        mode = stat.S_IMODE(path.stat().st_mode)
+        self.contents[path] = text
+        self.originals[path] = (text, mode)
+        return text
+
+    def apply(self, operations: list[dict[str, Any]]) -> None:
+        allowed_keys = {
+            "replace": {"op", "file", "old", "new", "count", "regex"},
+            "append": {"op", "file", "content"},
+            "prepend": {"op", "file", "content"},
+            "create": {"op", "file", "content"},
+            "write": {"op", "file", "content"},
+        }
+        for index, op in enumerate(operations, start=1):
+            kind = op.get("op")
+            if kind not in allowed_keys:
+                raise EditError(
+                    f"operation {index}: unknown 'op' {kind!r}; expected replace, append, prepend, create, or write"
+                )
+            extra = set(op) - allowed_keys[kind]
+            if extra:
+                raise EditError(
+                    f"operation {index}: unknown key(s) for {kind!r}: {', '.join(sorted(extra))}"
+                )
+            if kind == "replace":
+                self._replace(op, index)
+            elif kind in {"append", "prepend"}:
+                self._append_prepend(op, index, kind)
+            else:
+                self._create_or_write(op, index, overwrite=kind == "write")
+
+    def _replace(self, op: dict[str, Any], index: int) -> None:
+        path = self._path(op.get("file"), index)
+        old = _require_string(op, "old", index, allow_empty=False)
+        new = _require_string(op, "new", index, allow_empty=True)
+        count = _parse_count(op, index)
+        regex = op.get("regex", False)
+        if not isinstance(regex, bool):
+            raise EditError(f"operation {index}: 'regex' must be a boolean")
+        text = self._load(path, index)
+        shown = self._display(path)
+
+        if regex:
+            try:
+                pattern = re.compile(old)
+            except re.error as exc:
+                raise EditError(
+                    f"operation {index}: invalid regular expression: {exc}"
+                ) from exc
+            occurrences = sum(1 for _ in pattern.finditer(text))
+            if occurrences == 0:
+                raise EditError(
+                    f"operation {index}: regular expression did not match {shown}"
+                )
+            if count is not None and occurrences < count:
+                raise EditError(
+                    f"operation {index}: expected at least {count} match(es) in {shown}, found {occurrences}"
+                )
+            try:
+                new_text = pattern.sub(new, text, count=count or 0)
+            except re.error as exc:
+                raise EditError(
+                    f"operation {index}: invalid regular expression replacement: {exc}"
+                ) from exc
+        else:
+            occurrences = text.count(old)
+            if occurrences == 0:
+                raise EditError(
+                    f"operation {index}: text not found in {shown}: {old[:80]!r}"
+                )
+            if count is not None and occurrences < count:
+                raise EditError(
+                    f"operation {index}: expected at least {count} occurrence(s) in {shown}, found {occurrences}"
+                )
+            new_text = text.replace(old, new, -1 if count is None else count)
+
+        self.contents[path] = new_text
+
+    def _append_prepend(
+        self, op: dict[str, Any], index: int, kind: str
+    ) -> None:
+        path = self._path(op.get("file"), index)
+        content = _require_string(op, "content", index, allow_empty=True)
+        text = self._load(path, index)
+        if kind == "append":
+            self.contents[path] = text + content
+        else:
+            self.contents[path] = content + text
+
+    def _create_or_write(
+        self, op: dict[str, Any], index: int, *, overwrite: bool
+    ) -> None:
+        path = self._path(op.get("file"), index)
+        content = _require_string(op, "content", index, allow_empty=True)
+        shown = self._display(path)
+        planned = path in self.contents
+        if (planned or path.exists()) and not overwrite:
+            raise EditError(
+                f"operation {index}: file already exists: {shown}"
+            )
+        if path.exists() and not path.is_file():
+            raise EditError(f"operation {index}: not a regular file: {shown}")
+        if planned:
+            self.contents[path] = content
+        elif path.exists():
+            original = _read_text(path)
+            mode = stat.S_IMODE(path.stat().st_mode)
+            self.contents[path] = content
+            self.originals[path] = (original, mode)
+        else:
+            self.contents[path] = content
+
+    def changed_paths(self) -> list[Path]:
+        changed: list[Path] = []
+        for path, content in self.contents.items():
+            original = self.originals.get(path)
+            if original is None or original[0] != content:
+                changed.append(path)
+        return sorted(changed, key=lambda p: self._display(p))
+
+    def commit(self, *, check: bool) -> int:
+        changed = self.changed_paths()
+        if check:
+            return len(changed)
+
+        written: list[Path] = []
+        try:
+            for path in changed:
+                original = self.originals.get(path)
+                mode = original[1] if original is not None else 0o644
+                _write_text(path, self.contents[path], mode)
+                written.append(path)
+        except BaseException:
+            for path in reversed(written):
+                original = self.originals.get(path)
+                try:
+                    if original is None:
+                        path.unlink()
+                    else:
+                        _write_text(path, original[0], original[1])
+                except OSError:
+                    pass
+            raise
+        return len(changed)
+
+
+def _load_spec(source: str) -> list[dict[str, Any]]:
+    if source == "-":
+        raw = sys.stdin.read()
+    else:
+        path = Path(source)
+        if not path.is_file():
+            raise EditError(f"specification file does not exist: {source}")
+        raw = _read_text(path)
+    try:
+        spec = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise EditError(f"invalid JSON specification: {exc}") from exc
+    if not isinstance(spec, dict):
+        raise EditError("specification must be a JSON object")
+    extra = set(spec) - {"operations"}
+    if extra:
+        raise EditError(
+            f"unknown top-level key(s): {', '.join(sorted(extra))}"
+        )
+    operations = spec.get("operations")
+    if not isinstance(operations, list) or not operations:
+        raise EditError("specification must contain a non-empty 'operations' list")
+    for index, op in enumerate(operations, start=1):
+        if not isinstance(op, dict):
+            raise EditError(f"operation {index}: must be an object")
+    return operations
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    example = """example:
+  opencode-batch-edit <<'JSON'
+  {
+    "operations": [
+      {"op": "replace", "file": "src/lib.rs", "old": "old", "new": "new"},
+      {"op": "append", "file": "src/lib.rs", "content": "\\n// note\\n"},
+      {"op": "create", "file": "src/new.rs", "content": ""}
+    ]
+  }
+  JSON
+"""
+    parser = argparse.ArgumentParser(
+        prog="opencode-batch-edit",
+        description="Apply declarative batch file edits under the current working directory.",
+        epilog=example,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "spec",
+        nargs="?",
+        default="-",
+        help="JSON specification file, or '-' (default) to read standard input",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="validate the specification and report the number of files that would change without writing anything",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    try:
+        operations = _load_spec(args.spec)
+        plan = Plan(Path.cwd().resolve())
+        plan.apply(operations)
+        changed = plan.commit(check=args.check)
+    except (EditError, OSError, UnicodeDecodeError) as exc:
+        print(f"opencode-batch-edit: {exc}", file=sys.stderr)
+        return 1
+    if args.check:
+        print(f"would update {changed} file(s)")
+    else:
+        print(f"updated {changed} file(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

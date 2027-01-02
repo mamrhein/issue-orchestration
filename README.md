@@ -1,8 +1,10 @@
 # Issue orchestration: lead agents, subagents, skills, commands
 
-Canonical source repository for the issue orchestration agents, commands, and
-skills. The files are kept in the layout expected by the targets below; install
-by copying them to their target paths.
+Canonical source repository for the issue orchestration agents, commands,
+skills, and the reviewed batch-edit helper. The files are kept in the layout
+expected by the targets below; run `./install.sh` to install them and
+`./install.sh --check` to verify the installed copies, the helper's executable
+bit, and its global permission rule.
 
 ## File mapping
 
@@ -17,12 +19,62 @@ by copying them to their target paths.
 | `agents/issue-planner.md`       | `~/.config/opencode/agents/issue-planner.md`                |
 | `agents/create-lead.md`         | `~/.config/opencode/agents/create-lead.md`                  |
 | `agents/issue-creator.md`       | `~/.config/opencode/agents/issue-creator.md`                |
-| `skills/impl-issue/SKILL.md`    | `~/.agents/skills/impl-issue/SKILL.md` (replaces current)   |
-| `skills/commit-issue/SKILL.md`  | `~/.agents/skills/commit-issue/SKILL.md` (new)              |
-| `skills/plan-issue/SKILL.md`    | `~/.agents/skills/plan-issue/SKILL.md` (replaces current)   |
-| `skills/publish-plan/SKILL.md`  | `~/.agents/skills/publish-plan/SKILL.md` (new)              |
-| `skills/create-issue/SKILL.md`  | `~/.agents/skills/create-issue/SKILL.md` (replaces current) |
-| `skills/publish-issue/SKILL.md` | `~/.agents/skills/publish-issue/SKILL.md` (new)             |
+| `skills/impl-issue/SKILL.md`    | `~/.agents/skills/impl-issue/SKILL.md`                      |
+| `skills/commit-issue/SKILL.md`  | `~/.agents/skills/commit-issue/SKILL.md`                    |
+| `skills/plan-issue/SKILL.md`    | `~/.agents/skills/plan-issue/SKILL.md`                      |
+| `skills/publish-plan/SKILL.md`  | `~/.agents/skills/publish-plan/SKILL.md`                    |
+| `skills/create-issue/SKILL.md`  | `~/.agents/skills/create-issue/SKILL.md`                    |
+| `skills/publish-issue/SKILL.md` | `~/.agents/skills/publish-issue/SKILL.md`                   |
+| `bin/opencode-batch-edit`       | `~/.local/bin/opencode-batch-edit` (executable)             |
+
+## Permission prerequisites
+
+The orchestration expects a global `permissions` array in
+`~/.config/opencode/opencode.jsonc` that starts with
+`{ "action": "shell", "resource": "*", "effect": "ask" }`, followed by allow
+rules for the tools used by the workflows:
+
+- `gh` read and write subcommands used by the skills
+  (`gh issue view/list/create/edit/comment/close`, `gh label list/create`,
+  `gh api graphql`, `gh api repos/{owner}/{repo}/issues/*`);
+- `git` inspection, staging, and commit commands (the global `git *` allow is
+  broader than the role guardrails need; the read-only agents deny mutating git
+  subcommands);
+- `cargo` commands, plus `rustc`, `rustfmt`, and `cargo +nightly fmt`;
+- file and text inspection/filtering tools needed by the workflows (`cat`,
+  `diff`, `find`, `grep`, `rg`, `awk`, `cut`, `head`, `ls`, `nl`, `printf`,
+  `pwd`, `sed`, `sort`, `tail`, `tee`, `uniq`, `wc`, `jq`, `curl`, `cp`, and
+  related safe utilities);
+- `opencode-batch-edit *` for the reviewed batch-edit helper.
+
+Do not grant a blanket `python3 *` allow. Python is restricted to the reviewed
+`opencode-batch-edit` helper; arbitrary Python commands remain unallowed and
+ask for approval. The helper validates every operation before writing anything
+and only touches paths below the current working directory.
+
+The workflow may still occasionally request approval for commands outside this
+baseline, such as `xargs *`, `rustup toolchain *`, or `gh run list *`.
+
+## Batch editing
+
+Agents use the `edit` and `write` tools for normal changes, and `jq` or `gh
+... --jq` for JSON. When a bulk edit is genuinely necessary, use the reviewed
+helper with a JSON specification:
+
+```sh
+opencode-batch-edit --check <<'JSON'
+{
+  "operations": [
+    {"op": "replace", "file": "src/lib.rs", "old": "old", "new": "new"},
+    {"op": "append", "file": "src/lib.rs", "content": "\n// note\n"}
+  ]
+}
+JSON
+```
+
+Supported operations are `replace`, `append`, `prepend`, `create`, and `write`;
+run `opencode-batch-edit --help` for the full example. Keep the `--check` run
+first, then repeat without `--check` to apply the edits.
 
 ## How it fits together
 
@@ -40,9 +92,10 @@ the GitHub side effects).
   for user review. Only after explicit approval does it start one
   `issue-creator` per issue, review the draft, and create the issue.
 - **Agent** `issue-creator` (subagent) drafts one issue via `create-issue`; it
-  is read-only: no edits, no `gh issue create/comment/edit/close`,
-  `gh label create`, `gh api graphql`, `git add/checkout/stash/commit/push`,
-  `rm/cp/touch`, and no nested subagents.
+  is read-only: no edits or shell-based file mutations, no
+  `gh issue create/comment/edit/close`, `gh label create`, `gh api graphql`,
+  mutating git subcommands, formatting commands, `sed/tee/python/python3/perl`,
+  or nested subagents.
 - **Skill** `create-issue` turns a finding into a titled, classified issue draft
   and returns an Issue draft report (status, classification, title, label,
   body, duplicate check against open issues). It no longer creates the issue or
@@ -60,10 +113,10 @@ the GitHub side effects).
   is read-only. It reviews each Plan report for compliance, sends non-compliant
   plans back to the same planner session once, and presents the plans to the
   user.
-- **Agent** `issue-planner` (subagent) has a read-only role: no edits, and
-  `gh issue comment/edit/create/close`, `gh label create`, `gh api graphql`,
-  `git add/checkout/stash/commit/push`, `rm/cp/touch`, and nested subagents are
-  denied.
+- **Agent** `issue-planner` (subagent) has a read-only role: no edits or
+  shell-based file mutations, and `gh issue comment/edit/create/close`,
+  `gh label create`, `gh api graphql`, mutating git subcommands, formatting
+  commands, `sed/tee/python/python3/perl`, and nested subagents are denied.
 - **Skill** `plan-issue` drafts the plan and returns a Plan report (type,
   phases, assumptions, open questions, and the exact plan body). It no longer
   asks for approval, comments on the issue, labels it, or creates sub-issues.
@@ -90,10 +143,13 @@ the GitHub side effects).
   that parent.
 - **Agent** `issue-implementer` (subagent) implements via `impl-issue`;
   `git add/commit/push`, `gh issue close/edit/comment/create`, and nested
-  subagents are denied.
+  subagents are denied. Its tooling rules require `edit`/`write` for file
+  changes, `jq`/`--jq` for JSON, and `opencode-batch-edit` for unavoidable bulk
+  edits instead of ad-hoc Python scripts.
 - **Skill** `impl-issue` implements and validates only, returning an
   Implementation report with files changed, validation, and a proposed commit
-  message.
+  message. It includes the same tooling rules so direct interactive use behaves
+  like the delegated flow.
 - **Skill** `commit-issue` checks the proposed message against the project's
   own guidelines (`AGENTS.md`, `CONTRIBUTING.md`, `git log`), stages only the
   reported files, commits, and closes the issue with the commit hash.
@@ -124,8 +180,16 @@ the GitHub side effects).
   written to GitHub before explicit approval. If you prefer the lead to
   publish compliant plans without asking, it is a one-line change in the
   `plan-lead` prompt and the approval section of `publish-plan`.
-- Deny rules are guardrails, not a sandbox: shell commands stay
-  pattern-matched.
+- **Read-only guardrails include shell mutation.** Because shell commands are
+  matched as text, read-only agents and leads explicitly deny mutating git
+  subcommands, file-mutating shell commands, `sed/tee`, direct Python/Perl, and
+  `opencode-batch-edit`, in addition to the edit tool. Deny rules are
+  guardrails, not a sandbox.
+- **Python is limited to the reviewed helper.** Arbitrary `python` and
+  `python3` are neither globally allowed nor denied at the global level, so
+  they stay explicit approval requests. Implementation agents are instructed to
+  use `edit`/`write`, `jq`, and `opencode-batch-edit` instead of one-off Python
+  heredocs.
 
 ## Models
 
@@ -158,16 +222,23 @@ model than the worker roles.
 
 ## Verification after installation
 
-1. `opencode debug agents` lists `impl-lead`, `plan-lead`, and `create-lead`
+1. `./install.sh --check` reports `installation verified`; it checks every
+   installed copy, the helper's executable bit, and the
+   `opencode-batch-edit *` allow rule in the global config.
+2. `opencode debug agents` lists `impl-lead`, `plan-lead`, and `create-lead`
    as primary and `issue-implementer`, `issue-planner`, and `issue-creator` as
    subagents.
-2. `/plan-issues #<unplanned-issue>` starts the plan lead, which starts one
+3. `/plan-issues #<unplanned-issue>` starts the plan lead, which starts one
    planner and presents the plan before anything is written to GitHub.
-3. `/implement-issues #<planned-issue>` starts the impl-lead, which starts one
+4. `/implement-issues #<planned-issue>` starts the impl-lead, which starts one
    implementer and reports back with a commit summary.
-4. `/create-issues <report>` starts the create-lead, which presents the
+5. `/create-issues <report>` starts the create-lead, which presents the
    classified issue list before any issue is created.
-5. Confirm the guardrails: ask an `issue-implementer` session to run
+6. Confirm the guardrails: ask an `issue-implementer` session to run
    `git commit --allow-empty -m test`, an `issue-planner` session to run
    `gh issue edit <n> --add-label planned`, and an `issue-creator` session to
    run `gh issue create --title test --body test`; all should be denied.
+7. Confirm the Python policy: `opencode-batch-edit --help` is allowed without
+   prompting, while `python3 -c 'print(1)'` still asks for approval, and a
+   read-only planner session is denied both `python3` and
+   `opencode-batch-edit`.

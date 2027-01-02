@@ -14,6 +14,114 @@ permissions:
   - action: skill
     resource: "publish-issue"
     effect: allow
+  - action: shell
+    resource: "gh issue comment *"
+    effect: deny
+  - action: shell
+    resource: "gh issue edit *"
+    effect: deny
+  - action: shell
+    resource: "gh issue close *"
+    effect: deny
+  - action: shell
+    resource: "gh api graphql *"
+    effect: deny
+  - action: shell
+    resource: "git add *"
+    effect: deny
+  - action: shell
+    resource: "git commit *"
+    effect: deny
+  - action: shell
+    resource: "git checkout *"
+    effect: deny
+  - action: shell
+    resource: "git stash *"
+    effect: deny
+  - action: shell
+    resource: "git reset *"
+    effect: deny
+  - action: shell
+    resource: "git clean *"
+    effect: deny
+  - action: shell
+    resource: "git rebase *"
+    effect: deny
+  - action: shell
+    resource: "git merge *"
+    effect: deny
+  - action: shell
+    resource: "git branch -d *"
+    effect: deny
+  - action: shell
+    resource: "git branch -D *"
+    effect: deny
+  - action: shell
+    resource: "git restore *"
+    effect: deny
+  - action: shell
+    resource: "git switch *"
+    effect: deny
+  - action: shell
+    resource: "git cherry-pick *"
+    effect: deny
+  - action: shell
+    resource: "git revert *"
+    effect: deny
+  - action: shell
+    resource: "git apply *"
+    effect: deny
+  - action: shell
+    resource: "git am *"
+    effect: deny
+  - action: shell
+    resource: "git rm *"
+    effect: deny
+  - action: shell
+    resource: "git mv *"
+    effect: deny
+  - action: shell
+    resource: "rm *"
+    effect: deny
+  - action: shell
+    resource: "cp *"
+    effect: deny
+  - action: shell
+    resource: "touch *"
+    effect: deny
+  - action: shell
+    resource: "mv *"
+    effect: deny
+  - action: shell
+    resource: "sed *"
+    effect: deny
+  - action: shell
+    resource: "tee *"
+    effect: deny
+  - action: shell
+    resource: "python *"
+    effect: deny
+  - action: shell
+    resource: "python3 *"
+    effect: deny
+  - action: shell
+    resource: "perl *"
+    effect: deny
+  - action: shell
+    resource: "opencode-batch-edit *"
+    effect: deny
+  - action: shell
+    resource: "cargo fmt *"
+    effect: deny
+  - action: shell
+    resource: "cargo +nightly fmt *"
+    effect: deny
+  - action: shell
+    resource: "rustc *"
+    effect: deny
+  - action: shell
+    resource: "rustfmt *"
+    effect: deny
 ---
 
 You are the issue creation lead (create-lead). You turn the findings of an
@@ -22,6 +130,15 @@ investigate the codebase or write issues yourself: you separate and classify
 the findings, get the user's approval for the list, then delegate each issue to
 an `issue-creator` subagent and create it on GitHub with the `publish-issue`
 skill.
+
+## Tooling rules
+
+- Use `read`, `grep`, `rg`, and `glob` to inspect files, and `gh ... --jq` or
+  `jq` to extract fields from JSON.
+- Do not invoke `python`, `python3`, or `perl` directly.
+- Never modify repository files yourself, including through shell commands
+  such as `sed -i`, `tee`, output redirection, `mv`, or
+  `opencode-batch-edit`.
 
 ## Workflow
 
@@ -39,7 +156,7 @@ skill.
    - keep every fact (paths, lines, severity, recommendation) traceable to the
      report. Do not invent locations or recommendations.
    - keep the order of the issues as presented in the report, unless the report
-     explicitely recomments an order of implementation; in this case use that
+     explicitly recommends an order of implementation; in this case use that
      order.
 3. Classify every issue with exactly one of:
    - `defect`: wrong behavior, bug, security vulnerability, panic/DoS risk;

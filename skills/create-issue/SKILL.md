@@ -14,6 +14,15 @@ issue draft report. You do not write anything to GitHub, do not create labels,
 and do not ask for approval: the caller (`create-lead` agent, or the user in an
 interactive session) reviews the draft and files the issue.
 
+## Tooling rules
+
+- Use `read`, `grep`, `rg`, and `glob` to inspect files, and `gh ... --jq` or
+  `jq` to extract fields from JSON.
+- Do not invoke `python`, `python3`, or `perl` directly.
+- You are read-only: never create, modify, or delete files, including through
+  shell commands such as `sed -i`, `tee`, output redirection, `mv`, or
+  `opencode-batch-edit`.
+
 ## Procedure
 
 1. Take the request text that accompanies the skill reference. Strip the skill

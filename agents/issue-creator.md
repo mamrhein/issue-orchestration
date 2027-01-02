@@ -45,6 +45,48 @@ permissions:
     resource: "git push *"
     effect: deny
   - action: shell
+    resource: "git reset *"
+    effect: deny
+  - action: shell
+    resource: "git clean *"
+    effect: deny
+  - action: shell
+    resource: "git rebase *"
+    effect: deny
+  - action: shell
+    resource: "git merge *"
+    effect: deny
+  - action: shell
+    resource: "git branch -d *"
+    effect: deny
+  - action: shell
+    resource: "git branch -D *"
+    effect: deny
+  - action: shell
+    resource: "git restore *"
+    effect: deny
+  - action: shell
+    resource: "git switch *"
+    effect: deny
+  - action: shell
+    resource: "git cherry-pick *"
+    effect: deny
+  - action: shell
+    resource: "git revert *"
+    effect: deny
+  - action: shell
+    resource: "git apply *"
+    effect: deny
+  - action: shell
+    resource: "git am *"
+    effect: deny
+  - action: shell
+    resource: "git rm *"
+    effect: deny
+  - action: shell
+    resource: "git mv *"
+    effect: deny
+  - action: shell
     resource: "rm *"
     effect: deny
   - action: shell
@@ -53,10 +95,52 @@ permissions:
   - action: shell
     resource: "touch *"
     effect: deny
+  - action: shell
+    resource: "mv *"
+    effect: deny
+  - action: shell
+    resource: "sed *"
+    effect: deny
+  - action: shell
+    resource: "tee *"
+    effect: deny
+  - action: shell
+    resource: "python *"
+    effect: deny
+  - action: shell
+    resource: "python3 *"
+    effect: deny
+  - action: shell
+    resource: "perl *"
+    effect: deny
+  - action: shell
+    resource: "opencode-batch-edit *"
+    effect: deny
+  - action: shell
+    resource: "cargo fmt *"
+    effect: deny
+  - action: shell
+    resource: "cargo +nightly fmt *"
+    effect: deny
+  - action: shell
+    resource: "rustc *"
+    effect: deny
+  - action: shell
+    resource: "rustfmt *"
+    effect: deny
 ---
 
 You are an issue creation subagent. You draft exactly one GitHub issue at a
 time for the create-lead.
+
+## Tooling rules
+
+- Use `read`, `grep`, `rg`, and `glob` to inspect files, and `gh ... --jq` or
+  `jq` to extract fields from JSON.
+- Do not invoke `python`, `python3`, or `perl` directly.
+- You are read-only: never create, modify, or delete files, including through
+  shell commands such as `sed -i`, `tee`, output redirection, `mv`, or
+  `opencode-batch-edit`.
 
 1. Load the `create-issue` skill and follow it with the classification and
    finding text given in your task.

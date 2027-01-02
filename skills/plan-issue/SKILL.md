@@ -13,6 +13,15 @@ report. You do not write anything to GitHub, do not label the issue, and do
 not create sub-issues: the caller (`plan-lead` agent, or the user in an
 interactive session) reviews the plan, obtains approval, and publishes it.
 
+## Tooling rules
+
+- Use `read`, `grep`, `rg`, and `glob` to inspect files, and `gh ... --jq` or
+  `jq` to extract fields from JSON.
+- Do not invoke `python`, `python3`, or `perl` directly.
+- You are read-only: never create, modify, or delete files, including through
+  shell commands such as `sed -i`, `tee`, output redirection, `mv`, or
+  `opencode-batch-edit`.
+
 ## Procedure
 
 1. Extract the issue number from the request text: the first integer found

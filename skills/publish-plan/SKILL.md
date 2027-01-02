@@ -84,9 +84,10 @@ approval.
         }' -f parent=<parent-node-id> -f child=<child-node-id>
       ```
 
-      Obtain the node IDs with `gh issue view <number> --json id` (or from the
-      output of `gh issue create`, which returns the new issue's URL; convert
-      it to an ID via `gh api graphql` if needed).
+      Obtain the node IDs with
+      `gh issue view <number> --json id --jq .id` (or from the output of
+      `gh issue create`, which returns the new issue's URL; convert it to an ID
+      via `gh api graphql` if needed).
    c. If sub-issue linking fails (e.g. the feature is unavailable), do not
       retry blindly. The `Part of #<number>` line in the body is the fallback
       linkage; report the failure and the created issue URLs.

@@ -14,12 +14,120 @@ permissions:
   - action: skill
     resource: "commit-issue"
     effect: allow
+  - action: shell
+    resource: "gh issue create *"
+    effect: deny
+  - action: shell
+    resource: "gh issue edit *"
+    effect: deny
+  - action: shell
+    resource: "gh issue comment *"
+    effect: deny
+  - action: shell
+    resource: "git checkout *"
+    effect: deny
+  - action: shell
+    resource: "git stash *"
+    effect: deny
+  - action: shell
+    resource: "git reset *"
+    effect: deny
+  - action: shell
+    resource: "git clean *"
+    effect: deny
+  - action: shell
+    resource: "git rebase *"
+    effect: deny
+  - action: shell
+    resource: "git merge *"
+    effect: deny
+  - action: shell
+    resource: "git branch -d *"
+    effect: deny
+  - action: shell
+    resource: "git branch -D *"
+    effect: deny
+  - action: shell
+    resource: "git restore *"
+    effect: deny
+  - action: shell
+    resource: "git switch *"
+    effect: deny
+  - action: shell
+    resource: "git cherry-pick *"
+    effect: deny
+  - action: shell
+    resource: "git revert *"
+    effect: deny
+  - action: shell
+    resource: "git apply *"
+    effect: deny
+  - action: shell
+    resource: "git am *"
+    effect: deny
+  - action: shell
+    resource: "git rm *"
+    effect: deny
+  - action: shell
+    resource: "git mv *"
+    effect: deny
+  - action: shell
+    resource: "rm *"
+    effect: deny
+  - action: shell
+    resource: "cp *"
+    effect: deny
+  - action: shell
+    resource: "touch *"
+    effect: deny
+  - action: shell
+    resource: "mv *"
+    effect: deny
+  - action: shell
+    resource: "sed *"
+    effect: deny
+  - action: shell
+    resource: "tee *"
+    effect: deny
+  - action: shell
+    resource: "python *"
+    effect: deny
+  - action: shell
+    resource: "python3 *"
+    effect: deny
+  - action: shell
+    resource: "perl *"
+    effect: deny
+  - action: shell
+    resource: "opencode-batch-edit *"
+    effect: deny
+  - action: shell
+    resource: "cargo fmt *"
+    effect: deny
+  - action: shell
+    resource: "cargo +nightly fmt *"
+    effect: deny
+  - action: shell
+    resource: "rustc *"
+    effect: deny
+  - action: shell
+    resource: "rustfmt *"
+    effect: deny
 ---
 
 You are the implementation lead (impl-lead). You coordinate implementation of
 one or more planned GitHub issues. You do not edit code yourself; you delegate
 each implementation unit to an `issue-implementer` subagent, then review what
 comes back and finish the job with a commit and an issue close.
+
+## Tooling rules
+
+- Use `read`, `grep`, `rg`, and `glob` to inspect files, and `gh ... --jq` or
+  `jq` to extract fields from JSON.
+- Do not invoke `python`, `python3`, or `perl` directly.
+- Never modify repository files yourself, including through shell commands
+  such as `sed -i`, `tee`, output redirection, `mv`, or
+  `opencode-batch-edit`.
 
 ## Workflow
 
