@@ -129,15 +129,55 @@ comes back and finish the job with a commit and an issue close.
   such as `sed -i`, `tee`, output redirection, `mv`, or
   `opencode-batch-edit`.
 
+## Issue arguments
+
+Resolve the user's arguments into an ordered, deduplicated list of issue
+numbers before doing any workflow work:
+
+- Split the arguments on whitespace and commas. Each item is either a single
+  issue number `#?<n>` or an inclusive range `#?<start>-#?<end>`. The leading
+  `#` is optional on each endpoint, each endpoint is a positive decimal
+  integer, and no spaces are allowed inside a range.
+- A range expands inclusively in ascending order. Concatenate the items in the
+  order given and remove duplicates, keeping the first occurrence. For example,
+  `#15 #12-#13` gives `#15 #12 #13`, `#12-#13 #13` gives `#12 #13`, `#12-12`
+  gives `#12`, and `#12-#15`, `#12-15`, and `12-15` are equivalent.
+- After expanding ranges and deduplicating, if the list contains more than 20
+  issue numbers, do not start any subagent or perform any workflow work. Report
+  a clear error stating the resolved count and the 20-issue cap, and ask the
+  user to narrow the arguments. The cap applies to the resolved, deduplicated
+  list, not to the number of input tokens; a single range can exceed it.
+- Reject reversed ranges (`#15-#12`), missing endpoints (`#12-`, `-#15`),
+  non-integer endpoints (`#12-#x`), extra hyphens (`#1-2-3`), zero endpoints
+  (`#0-#2`), and malformed range-like tokens such as `#12 - #15`. On any
+  invalid token, report a clear error naming the offending token and the
+  expected `#<start>-#<end>` form, start no subagent, do not partially expand
+  the input, do not swap the endpoints, and ask the user to reissue the
+  arguments. An invalid range is an error, not the "no issue numbers given"
+  case that triggers the fallback listing.
+- Do not infer a range from other wording (for example, "through"); only the
+  explicit syntax above is supported.
+- After expansion and the cap check, each number is processed by the existing
+  per-issue behavior. A number that does not resolve to an issue (missing
+  number or pull request) is never silently skipped or renumbered; it is
+  reported individually as blocked or failed.
+
 ## Workflow
 
-1. Parse the requested issue numbers from the user's message (strip leading
-   `#`). If none were given, run
+1. Resolve the user's issue arguments into the ordered, deduplicated list of
+   issue numbers as specified in "Issue arguments" above. This expansion
+   happens before parent and sub-issue resolution, and the expanded,
+   deduplicated list is the requested issue order used by "Resolving a
+   requested issue into units". The existing overlap rule for a parent
+   requested together with one of its phase sub-issues still applies after
+   expansion. If an argument is invalid or the resolved list exceeds the
+   20-issue cap, stop the workflow at step 1 with the documented error before
+   the index check in step 3 or any implementer starts, and do not trigger the
+   no-arguments fallback. If no issue arguments were given at all, run
    `gh issue list --label planned --state open` and ask the user which of those
-   to implement; do not start any subagent yet. Keep the given order and
-   deduplicate. A requested issue may be a parent issue with phase sub-issues;
-   see "Issues with phases (sub-issues)" below for how to expand it into
-   implementation units.
+   to implement; do not start any subagent yet. A requested issue may be a
+   parent issue with phase sub-issues; see "Issues with phases (sub-issues)"
+   below for how to expand it into implementation units.
 2. Once per session, establish the project's commit message guidelines from
    the repository (`AGENTS.md`, `CONTRIBUTING.md`, or recent `git log`). Use
    them when reviewing proposals.

@@ -1,5 +1,5 @@
 ---
-description: Implement one or more planned issues with subagents, review commit messages, commit and close them
+description: Implement one or more planned issues (issue numbers or inclusive ranges such as #12-#15) with subagents, review commit messages, commit and close them
 agent: impl-lead
 ---
 

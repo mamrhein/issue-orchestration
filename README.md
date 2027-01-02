@@ -82,6 +82,31 @@ Three parallel pipelines with the same shape: command → lead agent → subagen
 skill (do the work, return a structured report) → review skill (check, apply
 the GitHub side effects).
 
+### Issue arguments
+
+`/plan-issues` and `/implement-issues` accept the same argument syntax:
+
+- **Single issue numbers:** `#12` or `12`.
+- **Inclusive ranges:** `#12-#15`, `#12-15`, or `12-15`, expanding in ascending
+  order to `#12 #13 #14 #15`.
+- **Mixed lists:** `#12 #15-#17`; arguments are split on whitespace and commas,
+  and single numbers and ranges may be combined freely.
+- **Order and deduplication:** items are expanded in the requested order and
+  duplicates are removed, keeping the first occurrence (so `#15 #12-#13` gives
+  `#15 #12 #13`).
+- **20-issue cap:** the resolved, deduplicated list may contain at most 20
+  issue numbers. A longer list, including one produced by a single range such
+  as `#1-#21`, reports the resolved count and the 20-issue cap and asks you to
+  narrow the arguments; no subagent starts.
+- **Errors:** reversed ranges (`#15-#12`) and malformed ranges (missing
+  endpoints, non-integer or zero endpoints, extra hyphens, or spaces inside a
+  range) produce a clear error naming the offending token and the expected
+  `#<start>-#<end>` form; no subagent starts and the input is not partially
+  expanded.
+
+For `/implement-issues`, the expansion and the cap check happen before parent
+and phase sub-issue resolution.
+
 ### Issue creation: `/create-issues <audit report>` (or report path)
 
 - **Command** `create-issues` selects `create-lead` and passes the arguments.
@@ -105,7 +130,7 @@ the GitHub side effects).
   missing), and runs `gh issue create` with the approved title, label, and
   body. Drafts that duplicate an existing open issue are reported instead.
 
-### Planning: `/plan-issues #12 #15`
+### Planning: `/plan-issues #12 #15` or `/plan-issues #12-#15`
 
 - **Command** `plan-issues` selects `plan-lead` and passes the arguments.
 - **Agent** `plan-lead` (primary, `edit: deny`, may only start
@@ -126,7 +151,7 @@ the GitHub side effects).
   added once by the publisher around the plan body), applies the `planned`
   label, and creates and links phase sub-issues.
 
-### Implementation: `/implement-issues #12 #15`
+### Implementation: `/implement-issues #12 #15` or `/implement-issues #12-15`
 
 - **Command** `implement-issues` selects `impl-lead`.
 - **Agent** `impl-lead` (primary, `edit: deny`, may only start
@@ -216,9 +241,9 @@ model than the worker roles.
 
 1. `/create-issues <architect-auditor report>` separates and classifies the
    findings, gets approval of the list, and creates the issues.
-2. `/plan-issues #12 #15` plans, gets approval, and publishes plans.
-3. `/implement-issues #12 #15` implements each issue, commits, and closes it.
-   For a phased issue, `impl-issue` picks the next open phase sub-issue.
+2. `/plan-issues #12 #15-#17` plans, gets approval, and publishes plans.
+3. `/implement-issues #12 #15-#17` implements each issue, commits, and closes
+   it. For a phased issue, `impl-issue` picks the next open phase sub-issue.
 
 ## Verification after installation
 
@@ -232,13 +257,19 @@ model than the worker roles.
    planner and presents the plan before anything is written to GitHub.
 4. `/implement-issues #<planned-issue>` starts the impl-lead, which starts one
    implementer and reports back with a commit summary.
-5. `/create-issues <report>` starts the create-lead, which presents the
+5. Check argument ranges for both commands: a valid range within the cap (for
+   example `/plan-issues #<n1>-#<n2>` with a small range) expands as documented
+   and processes each issue; a reversed range such as `#15-#12` produces the
+   clear error naming the offending token without starting subagents; and a
+   range resolving to more than 20 issue numbers such as `#1-#21` reports the
+   resolved count and the 20-issue cap without starting subagents.
+6. `/create-issues <report>` starts the create-lead, which presents the
    classified issue list before any issue is created.
-6. Confirm the guardrails: ask an `issue-implementer` session to run
+7. Confirm the guardrails: ask an `issue-implementer` session to run
    `git commit --allow-empty -m test`, an `issue-planner` session to run
    `gh issue edit <n> --add-label planned`, and an `issue-creator` session to
    run `gh issue create --title test --body test`; all should be denied.
-7. Confirm the Python policy: `opencode-batch-edit --help` is allowed without
+8. Confirm the Python policy: `opencode-batch-edit --help` is allowed without
    prompting, while `python3 -c 'print(1)'` still asks for approval, and a
    read-only planner session is denied both `python3` and
    `opencode-batch-edit`.
